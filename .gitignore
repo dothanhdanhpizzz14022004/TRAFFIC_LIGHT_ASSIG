@@ -1,0 +1,23 @@
+# STM32CubeIDE build outputs
+Debug/
+Release/
+*.o
+*.d
+*.elf
+*.map
+*.su
+*.cyclo
+*.list
+*.bin
+*.hex
+
+# STM32CubeIDE workspace & settings
+.metadata/
+*.launch
+
+# OS & temporary files
+~$*
+.DS_Store
+Thumbs.db
+traffic_light_asgmt/document/hardware_pinout.md
+document/
