@@ -25,6 +25,7 @@
 #include "traffic_light.h"
 #include "scheduler.h"
 #include "button.h"
+#include "lcd.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -103,6 +104,9 @@ int main(void) {
   HAL_GPIO_WritePin(LED_PA5_GPIO_Port, LED_PA5_Pin, GPIO_PIN_SET);
   traffic_show(LAMP_RED, LAMP_RED);
   SCH_Init();
+  lcd_init();
+  lcd_write_line(0U, "TRAFFIC LIGHT");
+  lcd_write_line(1U, "CO3009 - READY");
   button_init();
   schedule(button_reading, 0U, 10U);
   if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) {
