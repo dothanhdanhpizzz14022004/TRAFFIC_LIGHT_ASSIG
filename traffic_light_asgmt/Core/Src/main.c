@@ -22,11 +22,11 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "traffic_light.h"
 #include "scheduler.h"
 #include "button.h"
 #include "lcd.h"
 #include "dht20.h"
+#include "controller.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -103,7 +103,6 @@ int main(void) {
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
   HAL_GPIO_WritePin(LED_PA5_GPIO_Port, LED_PA5_Pin, GPIO_PIN_SET);
-  traffic_show(LAMP_RED, LAMP_RED);
   SCH_Init();
   lcd_init();
   lcd_write_line(0U, "TRAFFIC LIGHT");
@@ -112,6 +111,8 @@ int main(void) {
   schedule(dht20_read, 100U, 1000U);
   button_init();
   schedule(button_reading, 0U, 10U);
+  controller_start();
+  schedule(controller_update, 50U, 50U);
   if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) {
     Error_Handler();
   }
