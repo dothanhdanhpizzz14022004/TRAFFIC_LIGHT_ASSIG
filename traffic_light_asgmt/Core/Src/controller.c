@@ -10,8 +10,10 @@
 
 enum {
     TICKS_PER_SECOND = 1000U / SCH_TICK_MS,
+    SAFE_TICKS = 2U * TICKS_PER_SECOND,
 };
 
+typedef enum { AUTO, MANUAL } Mode;
 typedef enum { RED_TIME, YELLOW_TIME, GREEN_TIME, TIME_FIELDS } Field;
 typedef enum { ROAD1_GREEN, ROAD1_YELLOW, ROAD2_GREEN, ROAD2_YELLOW, PHASE_COUNT } Phase;
 
@@ -31,8 +33,10 @@ static const SignalPhase phases[PHASE_COUNT] = {
 
 static struct {
     uint8_t seconds[TIME_FIELDS];
+    Mode mode;
     Phase phase;
     uint32_t phase_started;
+    bool manual_wait;
 } controller = {.seconds = {8, 3, 5}};
 
 static void show_phase(Phase phase, uint32_t now)
@@ -49,6 +53,7 @@ static Phase next_phase(Phase phase)
 
 static void start_auto(uint32_t now)
 {
+    controller.mode = AUTO;
     show_phase(ROAD1_GREEN, now);
 }
 
@@ -66,7 +71,52 @@ static void run_auto(uint32_t now)
     }
 }
 
+static void run_manual(ButtonEvents buttons, uint32_t now)
+{
+    if (controller.manual_wait) {
+        if (now - controller.phase_started >= SAFE_TICKS) {
+            controller.manual_wait = false;
+            show_phase(ROAD1_GREEN, now);
+        }
+        return;
+    }
+
+    if (buttons.pressed & BTN_INC) {
+        show_phase(next_phase(controller.phase), now);
+    } else if (controller.phase == ROAD2_YELLOW && (buttons.pressed & BTN_SET)) {
+        show_phase(ROAD1_GREEN, now);
+    } else if (buttons.pressed & BTN_DEC) {
+        show_phase((controller.phase + PHASE_COUNT - 1U) % PHASE_COUNT, now);
+    } else if (buttons.pressed & BTN_SET) {
+        if (controller.phase == ROAD2_GREEN) {
+            controller.manual_wait = true;
+            show_phase(ROAD2_YELLOW, now);
+        } else if (controller.phase != ROAD1_GREEN) {
+            show_phase(ROAD1_GREEN, now);
+        }
+    }
+}
+
 void controller_update(void)
 {
-    run_auto(SCH_Now());
+    ButtonEvents buttons = button_take_events();
+    uint32_t now = SCH_Now();
+
+    if (buttons.pressed & BTN_MODE) {
+        switch (controller.mode) {
+        case AUTO:
+            controller.mode = MANUAL;
+            controller.manual_wait = false;
+            break;
+        case MANUAL:
+            start_auto(now);
+            break;
+        }
+        return;
+    }
+
+    switch (controller.mode) {
+    case AUTO:   run_auto(now); break;
+    case MANUAL: run_manual(buttons, now); break;
+    }
 }
