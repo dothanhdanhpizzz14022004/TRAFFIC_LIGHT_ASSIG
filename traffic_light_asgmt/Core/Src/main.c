@@ -24,6 +24,7 @@
 /* USER CODE BEGIN Includes */
 #include "traffic_light.h"
 #include "scheduler.h"
+#include "button.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -60,6 +61,12 @@ static void MX_TIM2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void schedule(void (*task)(void), uint32_t delay_ms, uint32_t period_ms) {
+  if (SCH_Add_Task(task, delay_ms / SCH_TICK_MS, period_ms / SCH_TICK_MS) == NO_TASK_ID) {
+    Error_Handler();
+  }
+}
+
 /* USER CODE END 0 */
 
 /**
@@ -96,6 +103,8 @@ int main(void) {
   HAL_GPIO_WritePin(LED_PA5_GPIO_Port, LED_PA5_Pin, GPIO_PIN_SET);
   traffic_show(LAMP_RED, LAMP_RED);
   SCH_Init();
+  button_init();
+  schedule(button_reading, 0U, 10U);
   if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) {
     Error_Handler();
   }
