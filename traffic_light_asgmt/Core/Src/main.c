@@ -26,6 +26,7 @@
 #include "scheduler.h"
 #include "button.h"
 #include "lcd.h"
+#include "dht20.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -107,6 +108,8 @@ int main(void) {
   lcd_init();
   lcd_write_line(0U, "TRAFFIC LIGHT");
   lcd_write_line(1U, "CO3009 - READY");
+  dht20_init();
+  schedule(dht20_read, 100U, 1000U);
   button_init();
   schedule(button_reading, 0U, 10U);
   if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) {
