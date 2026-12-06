@@ -12,6 +12,7 @@ enum {
 
 typedef struct {
     uint8_t pressed;
+    uint8_t repeated;
     uint8_t down;
 } ButtonEvents;
 
