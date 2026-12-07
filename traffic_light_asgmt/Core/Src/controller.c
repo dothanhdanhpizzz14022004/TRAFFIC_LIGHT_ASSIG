@@ -50,6 +50,7 @@ static struct {
     uint32_t combo_started;
     const char *error;
     bool manual_wait;
+    bool sensor_page;
     bool combo_active;
     bool combo_done;
 } controller = {.seconds = {8, 3, 5}};
@@ -69,6 +70,7 @@ static Phase next_phase(Phase phase)
 static void start_auto(uint32_t now)
 {
     controller.mode = AUTO;
+    controller.sensor_page = false;
     show_phase(ROAD1_GREEN, now);
 }
 
@@ -92,8 +94,11 @@ static void start_tuning(uint32_t now)
     traffic_show(LAMP_OFF, LAMP_OFF);
 }
 
-static void run_auto(uint32_t now)
+static void run_auto(ButtonEvents buttons, uint32_t now)
 {
+    if (buttons.pressed & BTN_SET) {
+        controller.sensor_page = !controller.sensor_page;
+    }
     uint32_t duration = controller.seconds[phases[controller.phase].duration] * TICKS_PER_SECOND;
     if (now - controller.phase_started >= duration) {
         show_phase(next_phase(controller.phase), now);
@@ -225,7 +230,7 @@ void controller_update(void)
     }
 
     switch (controller.mode) {
-    case AUTO:   run_auto(now); break;
+    case AUTO:   run_auto(buttons, now); break;
     case MANUAL: run_manual(buttons, now); break;
     case TUNING: run_tuning(buttons, now); break;
     }
@@ -238,6 +243,17 @@ static void display_auto(const SignalPhase *phase, char *top, char *bottom, size
     const char *sign = temperature < 0 ? "-" : "";
     unsigned magnitude = (unsigned)(temperature < 0 ? -temperature : temperature);
     unsigned humidity = sensor.humidity_x10;
+
+    if (controller.sensor_page) {
+        if (sensor.valid) {
+            snprintf(top, size, "TEMP: %s%02u.%u C", sign, magnitude / 10U, magnitude % 10U);
+            snprintf(bottom, size, "HUMI: %02u.%u %%RH", humidity / 10U, humidity % 10U);
+        } else {
+            snprintf(top, size, "DHT20 SENSOR");
+            snprintf(bottom, size, "READING...");
+        }
+        return;
+    }
 
     if (sensor.valid) {
         snprintf(top, size, "AUTO %s%02u.%uC %02u%%", sign, magnitude / 10U,
