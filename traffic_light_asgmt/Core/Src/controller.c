@@ -35,6 +35,9 @@ static const SignalPhase phases[PHASE_COUNT] = {
 };
 
 static const Lamp tuning_lamps[TIME_FIELDS] = {LAMP_RED, LAMP_YELLOW, LAMP_GREEN};
+static const char *const tuning_labels[TIME_FIELDS] = {"RED", "YELLOW", "GREEN"};
+static const char *const lamp_names[] = {"OFF", "GRN", "YEL", "RED"};
+static const char lamp_letters[] = "-GYR";
 
 static struct {
     uint8_t seconds[TIME_FIELDS];
@@ -226,4 +229,64 @@ void controller_update(void)
     case MANUAL: run_manual(buttons, now); break;
     case TUNING: run_tuning(buttons, now); break;
     }
+}
+
+static void display_auto(const SignalPhase *phase, char *top, char *bottom, size_t size)
+{
+    Dht20Reading sensor = dht20_latest();
+    int temperature = sensor.temperature_x10;
+    const char *sign = temperature < 0 ? "-" : "";
+    unsigned magnitude = (unsigned)(temperature < 0 ? -temperature : temperature);
+    unsigned humidity = sensor.humidity_x10;
+
+    if (sensor.valid) {
+        snprintf(top, size, "AUTO %s%02u.%uC %02u%%", sign, magnitude / 10U,
+                 magnitude % 10U, humidity / 10U);
+    } else {
+        snprintf(top, size, "AUTO --.-C --%%");
+    }
+
+    uint32_t elapsed_s = (SCH_Now() - controller.phase_started) / TICKS_PER_SECOND;
+    unsigned duration = controller.seconds[phase->duration];
+    unsigned remaining = elapsed_s < duration ? duration - (unsigned)elapsed_s : 1U;
+    unsigned red_remaining = remaining;
+    if (phase->duration == GREEN_TIME) {
+        red_remaining += controller.seconds[YELLOW_TIME];
+    }
+    unsigned road1 = phase->road1 == LAMP_RED ? red_remaining : remaining;
+    unsigned road2 = phase->road2 == LAMP_RED ? red_remaining : remaining;
+    snprintf(bottom, size, "L1:%c%02u   L2:%c%02u", lamp_letters[phase->road1], road1,
+             lamp_letters[phase->road2], road2);
+}
+
+void controller_display(void)
+{
+    const SignalPhase *phase = &phases[controller.phase];
+    char top[LCD_COLUMNS + 1U];
+    char bottom[LCD_COLUMNS + 1U];
+
+    switch (controller.mode) {
+    case AUTO:
+        display_auto(phase, top, bottom, sizeof top);
+        break;
+    case MANUAL:
+        snprintf(top, sizeof top, "%s", controller.manual_wait ? "MANUAL SAFE..." : "MODE: MANUAL");
+        snprintf(bottom, sizeof bottom, "L1:%s   L2:%s", lamp_names[phase->road1],
+                 lamp_names[phase->road2]);
+        break;
+    case TUNING:
+        if (controller.error != NULL) {
+            snprintf(top, sizeof top, "CONFIG ERR");
+            snprintf(bottom, sizeof bottom, "%s", controller.error);
+        } else {
+            snprintf(top, sizeof top, "CONFIG %s", tuning_labels[controller.field]);
+            snprintf(bottom, sizeof bottom, "TIME = %02us", (unsigned)controller.draft[controller.field]);
+        }
+        break;
+    default:
+        return;
+    }
+
+    lcd_write_line(0U, top);
+    lcd_write_line(1U, bottom);
 }

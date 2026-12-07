@@ -113,6 +113,7 @@ int main(void) {
   schedule(button_reading, 0U, 10U);
   controller_start();
   schedule(controller_update, 50U, 50U);
+  schedule(controller_display, 20U, 100U);
   if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) {
     Error_Handler();
   }

@@ -3,5 +3,6 @@
 
 void controller_start(void);
 void controller_update(void);
+void controller_display(void);
 
 #endif
