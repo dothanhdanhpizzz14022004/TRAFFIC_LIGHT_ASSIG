@@ -11,9 +11,12 @@
 enum {
     TICKS_PER_SECOND = 1000U / SCH_TICK_MS,
     SAFE_TICKS = 2U * TICKS_PER_SECOND,
+    BLINK_TICKS = TICKS_PER_SECOND / 2U,
+    MIN_SECONDS = 1,
+    MAX_SECONDS = 99
 };
 
-typedef enum { AUTO, MANUAL } Mode;
+typedef enum { AUTO, MANUAL, TUNING } Mode;
 typedef enum { RED_TIME, YELLOW_TIME, GREEN_TIME, TIME_FIELDS } Field;
 typedef enum { ROAD1_GREEN, ROAD1_YELLOW, ROAD2_GREEN, ROAD2_YELLOW, PHASE_COUNT } Phase;
 
@@ -30,12 +33,17 @@ static const SignalPhase phases[PHASE_COUNT] = {
     [ROAD2_YELLOW] = {LAMP_RED,    LAMP_YELLOW, YELLOW_TIME},
 };
 
+static const Lamp tuning_lamps[TIME_FIELDS] = {LAMP_RED, LAMP_YELLOW, LAMP_GREEN};
 
 static struct {
     uint8_t seconds[TIME_FIELDS];
+    uint8_t draft[TIME_FIELDS];
     Mode mode;
     Phase phase;
+    Field field;
     uint32_t phase_started;
+    uint32_t tuning_started;
+    const char *error;
     bool manual_wait;
 } controller = {.seconds = {8, 3, 5}};
 
@@ -61,6 +69,18 @@ void controller_start(void)
 {
     (void)button_take_events();
     start_auto(SCH_Now());
+}
+
+static void start_tuning(uint32_t now)
+{
+    for (unsigned i = 0; i < TIME_FIELDS; ++i) {
+        controller.draft[i] = controller.seconds[i];
+    }
+    controller.mode = TUNING;
+    controller.field = RED_TIME;
+    controller.error = NULL;
+    controller.tuning_started = now;
+    traffic_show(LAMP_OFF, LAMP_OFF);
 }
 
 static void run_auto(uint32_t now)
@@ -97,6 +117,63 @@ static void run_manual(ButtonEvents buttons, uint32_t now)
     }
 }
 
+static void edit_duration(ButtonEvents buttons)
+{
+    uint8_t *value = &controller.draft[controller.field];
+
+    uint8_t step = buttons.pressed | buttons.repeated;
+    if (step & BTN_INC) {
+        *value = (*value == MAX_SECONDS) ? MIN_SECONDS : *value + 1U;
+    } else if (step & BTN_DEC) {
+        *value = (*value == MIN_SECONDS) ? MAX_SECONDS : *value - 1U;
+    }
+}
+
+static const char *duration_error(void)
+{
+    unsigned red = controller.draft[RED_TIME];
+    unsigned yellow = controller.draft[YELLOW_TIME];
+    unsigned green = controller.draft[GREEN_TIME];
+    if (red <= yellow) {
+        return "RED <= YELLOW";
+    }
+    if (red <= green) {
+        return "RED <= GREEN";
+    }
+    return red == yellow + green ? NULL : "R != Y + G";
+}
+
+static void run_tuning(ButtonEvents buttons, uint32_t now)
+{
+    if (controller.error != NULL) {
+        if (buttons.pressed & BTN_SET) {
+            start_tuning(now);
+        }
+    } else {
+        edit_duration(buttons);
+        if (buttons.pressed & BTN_SET) {
+            if (controller.field < GREEN_TIME) {
+                ++controller.field;
+            } else {
+                controller.error = duration_error();
+                if (controller.error == NULL) {
+                    for (unsigned i = 0; i < TIME_FIELDS; ++i) {
+                        controller.seconds[i] = controller.draft[i];
+                    }
+                    start_auto(now);
+                    return;
+                }
+            }
+        }
+    }
+
+    Lamp color = LAMP_OFF;
+    if (((now - controller.tuning_started) / BLINK_TICKS) & 1U) {
+        color = controller.error != NULL ? LAMP_RED : tuning_lamps[controller.field];
+    }
+    traffic_show(color, color);
+}
+
 void controller_update(void)
 {
     ButtonEvents buttons = button_take_events();
@@ -109,6 +186,9 @@ void controller_update(void)
             controller.manual_wait = false;
             break;
         case MANUAL:
+            start_tuning(now);
+            break;
+        case TUNING:
             start_auto(now);
             break;
         }
@@ -118,5 +198,6 @@ void controller_update(void)
     switch (controller.mode) {
     case AUTO:   run_auto(now); break;
     case MANUAL: run_manual(buttons, now); break;
+    case TUNING: run_tuning(buttons, now); break;
     }
 }
