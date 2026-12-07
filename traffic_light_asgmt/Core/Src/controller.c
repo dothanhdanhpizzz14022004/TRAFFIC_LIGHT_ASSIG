@@ -12,6 +12,7 @@ enum {
     TICKS_PER_SECOND = 1000U / SCH_TICK_MS,
     SAFE_TICKS = 2U * TICKS_PER_SECOND,
     BLINK_TICKS = TICKS_PER_SECOND / 2U,
+    COMBO_TICKS = TICKS_PER_SECOND / 2U,
     MIN_SECONDS = 1,
     MAX_SECONDS = 99
 };
@@ -43,8 +44,11 @@ static struct {
     Field field;
     uint32_t phase_started;
     uint32_t tuning_started;
+    uint32_t combo_started;
     const char *error;
     bool manual_wait;
+    bool combo_active;
+    bool combo_done;
 } controller = {.seconds = {8, 3, 5}};
 
 static void show_phase(Phase phase, uint32_t now)
@@ -80,6 +84,8 @@ static void start_tuning(uint32_t now)
     controller.field = RED_TIME;
     controller.error = NULL;
     controller.tuning_started = now;
+    controller.combo_active = false;
+    controller.combo_done = false;
     traffic_show(LAMP_OFF, LAMP_OFF);
 }
 
@@ -117,10 +123,30 @@ static void run_manual(ButtonEvents buttons, uint32_t now)
     }
 }
 
-static void edit_duration(ButtonEvents buttons)
+static void edit_duration(ButtonEvents buttons, uint32_t now)
 {
+    const uint8_t pair = BTN_INC | BTN_DEC;
+    uint8_t down = buttons.down & pair;
     uint8_t *value = &controller.draft[controller.field];
 
+    if (down == 0U) {
+        controller.combo_done = false;
+    }
+    if (controller.combo_done) {
+        return;
+    }
+    if (down == pair) {
+        if (!controller.combo_active) {
+            controller.combo_started = now;
+            controller.combo_active = true;
+        } else if (now - controller.combo_started >= COMBO_TICKS) {
+            *value = MIN_SECONDS;
+            controller.combo_done = true;
+        }
+        return;
+    }
+
+    controller.combo_active = false;
     uint8_t step = buttons.pressed | buttons.repeated;
     if (step & BTN_INC) {
         *value = (*value == MAX_SECONDS) ? MIN_SECONDS : *value + 1U;
@@ -150,7 +176,7 @@ static void run_tuning(ButtonEvents buttons, uint32_t now)
             start_tuning(now);
         }
     } else {
-        edit_duration(buttons);
+        edit_duration(buttons, now);
         if (buttons.pressed & BTN_SET) {
             if (controller.field < GREEN_TIME) {
                 ++controller.field;
