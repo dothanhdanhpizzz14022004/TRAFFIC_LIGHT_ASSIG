@@ -22,11 +22,11 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "scheduler.h"
 #include "button.h"
-#include "lcd.h"
-#include "dht20.h"
 #include "controller.h"
+#include "dht20.h"
+#include "lcd.h"
+#include "scheduler.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -69,6 +69,12 @@ static void schedule(void (*task)(void), uint32_t delay_ms, uint32_t period_ms) 
   }
 }
 
+static void app_start(void) {
+  HAL_GPIO_WritePin(LED_PA5_GPIO_Port, LED_PA5_Pin, GPIO_PIN_SET);
+  controller_start();
+  schedule(controller_update, 50U, 50U);
+  schedule(controller_display, 20U, 100U);
+}
 /* USER CODE END 0 */
 
 /**
@@ -102,18 +108,17 @@ int main(void) {
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
-  HAL_GPIO_WritePin(LED_PA5_GPIO_Port, LED_PA5_Pin, GPIO_PIN_SET);
   SCH_Init();
   lcd_init();
+  dht20_init();
+  button_init();
+
   lcd_write_line(0U, "TRAFFIC LIGHT");
   lcd_write_line(1U, "CO3009 - READY");
-  dht20_init();
-  schedule(dht20_read, 100U, 1000U);
-  button_init();
+
   schedule(button_reading, 0U, 10U);
-  controller_start();
-  schedule(controller_update, 50U, 50U);
-  schedule(controller_display, 20U, 100U);
+  schedule(dht20_read, 100U, 1000U);
+  schedule(app_start, 1500U, 0U);
   if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) {
     Error_Handler();
   }
