@@ -1,6 +1,6 @@
 # Dual-Road Traffic Light Controller
 
-An embedded traffic light control system for two intersecting roads, developed in **C** using the **STM32 HAL** on an **STM32F103RBTx** microcontroller.
+An embedded traffic light control system for two intersecting roads, developed in **C** using the **STM32 HAL** on an **XNUCLEO-F103RB** microcontroller.
 
 The project implements automatic and manual traffic light operation, configurable signal durations, button-based interaction, and environmental monitoring with a DHT20 temperature and humidity sensor. A 16x2 I2C LCD displays the current operating mode and system information.
 
